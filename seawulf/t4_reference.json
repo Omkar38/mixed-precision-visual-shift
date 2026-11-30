@@ -1,0 +1,48 @@
+{
+  "schema_version": 1,
+  "description": "Measured weight storage from the accepted M1 CUDA/NF4 audit on a Colab Tesla T4. The A100 run must reproduce these byte counts exactly, because NF4 is data-free and weight storage is a deterministic function of the checkpoint, not of the GPU.",
+  "source_run": "artifacts/m1-audit-t4-fdeea243/m1-audit-t4-summary.json",
+  "source_commit": "fdeea24367cf8f64fa9b5b8e9aea9de3beb5eafe",
+  "model_id": "HuggingFaceTB/SmolVLM2-2.2B-Instruct",
+  "model_revision": "482adb537c021c86670beed01cd58990d01e72e4",
+  "processor_revision": "482adb537c021c86670beed01cd58990d01e72e4",
+  "quantizer": {
+    "type": "nf4",
+    "compute_dtype": "float16",
+    "quant_storage": "uint8",
+    "double_quantization": false,
+    "preserved_fp16_modules": ["lm_head"]
+  },
+  "supported_linear_modules": {
+    "vision": 162,
+    "connector": 1,
+    "language": 168,
+    "total": 331
+  },
+  "component_savings_bytes": {
+    "vision": 590903424,
+    "connector": 30523328,
+    "language": 2315245056
+  },
+  "total_weight_bytes": {
+    "v-nf4_c-nf4_l-nf4": 1556898080,
+    "v-nf4_c-fp16_l-nf4": 1587421408,
+    "v-fp16_c-nf4_l-nf4": 2147801504,
+    "v-fp16_c-fp16_l-nf4": 2178324832,
+    "v-nf4_c-nf4_l-fp16": 3872143136,
+    "v-nf4_c-fp16_l-fp16": 3902666464,
+    "v-fp16_c-nf4_l-fp16": 4463046560,
+    "v-fp16_c-fp16_l-fp16": 4493569888
+  },
+  "t4_peak_reserved_gib": {
+    "v-nf4_c-nf4_l-nf4": 2.283,
+    "v-nf4_c-fp16_l-nf4": 2.283,
+    "v-fp16_c-nf4_l-nf4": 2.6,
+    "v-fp16_c-fp16_l-nf4": 2.627,
+    "v-nf4_c-nf4_l-fp16": 4.182,
+    "v-nf4_c-fp16_l-fp16": 4.213,
+    "v-fp16_c-nf4_l-fp16": 4.781,
+    "v-fp16_c-fp16_l-fp16": 4.957
+  },
+  "peak_reserved_note": "Peak reserved memory is a CUDA allocator measurement and is NOT expected to match across GPUs. Only total_weight_bytes is required to reproduce."
+}

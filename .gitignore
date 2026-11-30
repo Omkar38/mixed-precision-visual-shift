@@ -43,3 +43,6 @@ dist/
 
 # Course submission artifacts (contain student names)
 submission/
+
+# Local reference material (slide photos, not project content)
+theme like this/

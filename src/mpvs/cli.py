@@ -155,8 +155,10 @@ def build_parser() -> argparse.ArgumentParser:
     summary_parser.add_argument("inputs", nargs="+", type=Path)
     summary_parser.add_argument("--output", type=Path)
     from mpvs.data.cli import add_m2_parsers
+    from mpvs.run_cli import add_run_parsers
 
     add_m2_parsers(subparsers)
+    add_run_parsers(subparsers)
     return parser
 
 
@@ -240,6 +242,8 @@ def main() -> int:
         from mpvs.data.cli import run_m2
 
         return run_m2(args)
+    if args.command.startswith(("m3-", "m4-")):
+        return args.func(args)
     return audit(args)
 
 
