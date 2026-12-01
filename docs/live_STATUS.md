@@ -1,13 +1,13 @@
 # Current status
 
-Updated: 2026-11-26.
+Updated: 2026-11-30.
 
 ## Simple summary
 
 - M1 is complete. All eight FP16/NF4 model configurations were checked on a
   Tesla T4.
-- The M2 data-processing and placeholder CelebA sampling code is implemented
-  and has 48 passing tests.
+- The M2 data-processing, sampling, splitting, corruption, and review code is
+  implemented and has 48 passing tests.
 - POPE-COCO annotations and all 500 source images were validated.
 - The private CelebA archive and annotations passed their published MD5 checks.
   The balanced, checksum-verified `celeba-core-v1` sample, splits, corruption
@@ -15,15 +15,35 @@ Updated: 2026-11-26.
 - The final CelebA pilot has 98 clean and 392 corrupted variants. Its mapped
   model-blind review is valid: 388 answerable and 4 unanswerable, with no
   missing, duplicate, unknown, or non-pilot IDs.
-- CelebA final manifests are frozen. POPE final manifests, POPE severities,
-  POPE split choices, and experimental memory caps are not frozen.
+- Both private M2 cores are frozen by recorded hashes: `celeba-core-v1` and
+  `pope-core-v1`. M2 is complete.
 - M3 inference, M4 analysis, and the main experiment have not started.
 
 ## Current milestone
 
-The CelebA portion of M2 is complete and frozen as `celeba-core-v1`. POPE-COCO
-final manifests and its human corruption review remain pending, so overall M2
-is not complete.
+M2 is complete. The current milestone is M3: implement and pilot the resumable
+inference/evaluation runner without reading comparative test accuracy.
+
+## Immediate next action
+
+Build one small M3 vertical slice before any bulk inference:
+
+1. define the fixed yes/no prompt, image-processing stage, greedy decoding
+   settings, and strict answer parser;
+2. implement one prediction-record schema and an atomic resumable cache whose
+   key includes checkpoint/processor revisions, audited effective precision,
+   source-image checksum, corruption specification, prompt/question, and
+   decoding settings;
+3. add tests for valid/invalid answers, cache hits, incompatible cache keys,
+   failures, and resume behavior;
+4. choose common measured memory caps from M1 before viewing comparative test
+   accuracy; and
+5. run a small batch-size-1 pilot on the T4 using pilot records only, recording
+   runtime, peak GPU memory, invalid-answer rate, and cache/resume correctness.
+
+Do not launch development-scale or test inference until this vertical slice
+passes and the M3 prompt, parser, decoding settings, caps, and protocol hash are
+recorded in `docs/DECISIONS.md`.
 
 ## What is complete, partial, and not started
 
@@ -32,9 +52,9 @@ is not complete.
 | M1 model audit | Complete | Eight distinct configurations loaded, matched the request, and passed synthetic inference. |
 | POPE-COCO validation | Complete | Real annotations and 500 images were checked. |
 | CelebA validation | Complete for M2 | The private 1,200-record `celeba-core-v1` sample and selected images are checksum-verified; evidence hashes are tracked. |
-| Final splits and balance | Partial overall | CelebA 98/605/497 pilot/development/test artifacts are frozen privately; POPE final manifests remain pending. |
+| Final splits and balance | Complete for M2 | CelebA 98/605/497 records and POPE 17/399/84 images are frozen privately with leakage-free recorded summaries. |
 | CelebA sampler | Complete for M2 | Exact 200/200 yes/no balance for each of three attributes, one question per image, and seed `590` are frozen in `celeba-core-v1`. |
-| Corruption pilot | Partial overall | CelebA has four accepted levels and 392 valid decisions; POPE review remains pending. |
+| Corruption pilot | Complete for M2 | CelebA retains four corrupted levels; POPE retains darkness 0.60/0.35 and blur 1.5. Private decisions and hashes are recorded. |
 | Final memory caps | Not selected | Candidate memory sizes are measured, but experimental caps are not frozen. |
 | M3 inference/evaluation | Not started | Only the M1 synthetic smoke test exists. |
 | M4 statistics and main results | Not started | There are no dataset accuracy or delta results. |
@@ -49,8 +69,10 @@ The Drive currently contains:
 - `artifacts/` — generated private manifests, validation reports, review files,
   hashes, and run summaries;
 - `celeba/` — the private CelebA source archive and annotations; and
-- `colab notebooks/` — the two notebooks used for the M1 GPU audit and M2
-  CelebA processing.
+- `pope-coco/` — the checksum-verified adversarial annotations and 500
+  referenced COCO validation images; and
+- `colab notebooks/` — the notebooks used for the M1 GPU audit and both M2
+  data-processing runs.
 
 Access is limited to the team email accounts. If the folder does not open,
 request access from the owner instead of making a public copy. Do not change the
@@ -131,16 +153,21 @@ configuration. M1 verified all eight actual configurations on the T4.
 - Evidence: `configs/m2/celeba-core-v1-evidence.json` and the private hashed
   Drive artifacts.
 
-### Still proposed for POPE-COCO
+### Frozen for POPE-COCO
 
-- Variant: `adversarial`.
+- Run: `pope-core-v1`.
+- Variant: `adversarial`; source annotation SHA-256 begins `420b3407`.
 - Split seed: `590`.
-- Possible split: 17 pilot images (102 questions), 399 development images
-  (2,394 questions), and 84 test images (504 questions). One image and all six
-  questions must stay together.
-- Pilot severity candidates: darkness `0.60`, `0.35`, `0.15`; Gaussian blur
-  `1.5`, `3`, `6`. These are not accepted yet and must receive a POPE-specific
-  visual review.
+- Split: 17 pilot images (102 questions), 399 development images (2,394
+  questions), and 84 test images (504 questions), with all six questions for
+  an image kept together and exact yes/no balance.
+- Conditions: clean, darkness `0.60`/`0.35`, and Gaussian blur `1.5`.
+- Human review: 612/612 candidate decisions; final retained conditions map 306
+  decisions with 298 answerable and 8 unanswerable.
+- Review note: two monotonicity flags for ambiguous question `1038` were
+  re-inspected and intentionally preserved rather than rewritten.
+- Evidence: `configs/m2/pope-core-v1-evidence.json` and the private hashed Drive
+  artifacts.
 
 ### Still pending for M3
 
@@ -155,7 +182,7 @@ Measured M1 cap examples are `2,178,324,832` bytes (four candidates),
 `3,902,666,464` bytes (six), and `4,493,569,888` bytes (all eight). Choose caps
 before looking at comparative test accuracy.
 
-## STEPS for the next teammate
+## Detailed handoff
 
 ### Step 1 — Get oriented and verify access
 
@@ -170,7 +197,13 @@ before looking at comparative test accuracy.
 5. Do not modify or delete
    `artifacts/celeba-core-v1`. Its hashes are already frozen.
 
-### Step 2 — Locate the POPE inputs
+### Completed M2 POPE procedure — reference only
+
+The former Steps 2–5 below describe how `pope-core-v1` was produced. They are
+retained for reproducibility, not as current work. Do not rerun or overwrite
+the frozen Drive directory unless deliberately creating a new protocol version.
+
+### Completed Step 2 — Locate the POPE inputs
 
 The official POPE annotations and 500 referenced COCO images were validated in
 an earlier run (we have evidence that Gauri previously checked the POPE data, but the actual POPE/COCO files were not committed to Git), but the next teammate must confirm where those private/local
@@ -189,10 +222,10 @@ If the source files are not in the team Drive or authorized local storage,
 stop and obtain them from the teammate who performed the validation or rerun
 the documented official-source acquisition. Do not substitute an unknown copy.
 
-### Step 3 — Accept one POPE variant and create the split
+### Completed Step 3 — Accept one POPE variant and create the split
 
-`adversarial` is the current proposed variant. Confirm its source counts and
-record acceptance in `docs/DECISIONS.md` before using model accuracy. Then run
+`adversarial` is the accepted variant. Its source counts were confirmed and
+the decision is recorded in `docs/DECISIONS.md`. The commands were:
 the M2 commands from the repository root (replace the example paths):
 
 ```bash
@@ -222,7 +255,7 @@ The fractions target about 17/399/84 whole images. Record the achieved counts;
 whole-image grouping matters more than an exact fraction. The validation report
 must show no image, question, group, or checksum leakage.
 
-### Step 4 — Create and review POPE corruption candidates
+### Completed Step 4 — Create and review POPE corruption candidates
 
 Create a JSON corruption file with exactly one clean condition and the proposed
 POPE darkness/blur candidates. Expand **only the pilot split** first:
@@ -255,7 +288,7 @@ Select or reject whole severity levels. Do not delete individual questions to
 improve scores. If review choices violate the expected mild-to-strong order,
 re-inspect those exact panels and record any correction.
 
-### Step 5 — Freeze `pope-core-v1`
+### Completed Step 5 — Freeze `pope-core-v1`
 
 After choosing the accepted POPE levels:
 
@@ -270,10 +303,10 @@ After choosing the accepted POPE levels:
 7. Record the accepted variant, split, severities, evidence, and limitations in
    `docs/DECISIONS.md` and update this file.
 
-Overall M2 is complete only when both `celeba-core-v1` and `pope-core-v1` are
-frozen and reproducible by their recorded hashes.
+Both `celeba-core-v1` and `pope-core-v1` are now frozen by recorded private
+hashes, so M2 is complete.
 
-### Step 6 — Begin M3 only after M2 is complete
+### Current Step 6 — Begin M3
 
 M3 builds the model runner; it is not the main experiment yet.
 
@@ -704,6 +737,65 @@ Commands also run: `conda create -n mpvs-m1 python=3.11 pip -y`; dependency inst
 - Status: FP16 load and synthetic inference are **GPU-tested** on a T4. NF4 construction, quantization audit, real-image memory, per-answer runtime, and accuracy are not tested. Artifact JSON kept outside tracked files (Colab session storage).
 - Results added to `passive_docs/MIDTERM_M0_M2.md` §2.1.
 - Next: implement selective NF4 replacement and run the component audit on the same Colab GPU; write the M2 synthetic-fixture leakage tests.
+
+## 2026-11-30 — POPE-COCO completion notebook prepared
+
+- Added `notebooks/m2_pope_coco_colab.ipynb` as the reproducible path for the
+  remaining M2 work. It uses the accepted POPE annotation SHA-256 gate,
+  validates the expected source counts, reuses or downloads the 500 official
+  COCO images, creates image-disjoint splits, renders all proposed pilot
+  corruptions, validates the human decisions, and exports hash-linked private
+  final-candidate artifacts.
+- The workflow is intentionally split at the human-review step. It cannot
+  create the final corruption configuration until the reviewer explicitly
+  lists accepted whole severity IDs. This preserves the model-blind protocol
+  and prevents placeholder values from being treated as results.
+- The first Colab image-download attempt exposed an HTTPS certificate hostname
+  mismatch at `images.cocodataset.org`. The notebook now uses the
+  certificate-safe path-style endpoint for the same official bucket:
+  `https://s3.amazonaws.com/images.cocodataset.org/val2014`. A read-only
+  `curl -I` check returned HTTP 200 for a referenced POPE image. TLS checking
+  remains enabled; no insecure SSL bypass was added. Rerunning the image cell
+  safely reuses any images that already passed Pillow verification.
+- User-reported Colab rerun after that endpoint correction: `0` images reused,
+  `500` downloaded, `500` verified by Pillow, and `500` unique image SHA-256
+  values. This completed POPE source-image acquisition for the run.
+- User-reported POPE normalization and split run completed with the planned
+  allocation: pilot `17` images / `102` questions (`51/51` no/yes), development
+  `399` / `2,394` (`1,197/1,197`), and test `84` / `504` (`252/252`). The three
+  CLI commands returned success under `check=True`; the final private split
+  hashes are now recorded in `configs/m2/pope-core-v1-evidence.json`.
+- User-reported model-blind POPE review covered all `612` corrupted pilot
+  variants. Answerability by candidate was: darkness `0.60` 101/102, `0.35`
+  99/102, `0.15` 65/102; Gaussian blur `1.5` 98/102, `3.0` 84/102, and `6.0`
+  65/102. The current recommendation is to retain darkness `0.60`/`0.35` and
+  blur `1.5`, and reject the three stronger levels as whole conditions.
+- The consistency audit flagged question `1038`: darkness `0.60` was marked
+  unanswerable while `0.35` and `0.15` were marked answerable. The reviewer
+  re-inspected the complex/ambiguous image and explicitly chose to preserve the
+  original checkbox judgments. The raw review must not be rewritten merely to
+  force monotonicity. The flags and reviewer disposition are recorded in the
+  repository evidence.
+- The final private `pope-core-v1` export retained clean, darkness `0.60`/`0.35`,
+  and blur `1.5`. It contains 408 pilot variants and 306 mapped corrupted
+  decisions: 298 answerable and 8 unanswerable. The pasted run summary passed
+  internal count/leakage checks. Its normalized manifest, splits, final
+  corruption file, variants, decisions, metadata, image-checksum mapping, and
+  user-reported hashes are recorded in
+  `configs/m2/pope-core-v1-evidence.json`. The raw private files were not copied
+  into or independently inspected by the repository.
+- Local validation: the notebook parsed as valid JSON and all 22 cells passed
+  Python syntax parsing; `conda run -n mpvs-m1 python -m pytest -q` reported
+  `48 passed in 3.02s`; and `git diff --check` passed with no whitespace errors.
+- Final repository-side freeze validation reran the suite (`48 passed in
+  0.83s`), parsed both new JSON files, syntax-checked every notebook code cell,
+  and passed `git diff --check`. The tracked POPE corruption file SHA-256 is
+  exactly the Colab-reported
+  `c8b713f14c7e2f6a6aebecb40bf89a0c7ac928783e3ad419399e7989b6752aef`.
+- No model prediction or accuracy result was produced. The work completed M2
+  data preparation and model-blind corruption selection only.
+- Next: implement the tested M3 prediction schema, parser, cache key, resumable
+  storage, and one batch-size-1 T4 pilot before any bulk inference.
 
 ## Handoff rule
 

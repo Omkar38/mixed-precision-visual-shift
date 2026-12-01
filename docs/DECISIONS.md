@@ -274,6 +274,66 @@ Protocol version/hash: CelebA M2 core frozen as `celeba-core-v1`; the overall
 experiment protocol remains unfrozen pending POPE and M3 settings.
 Owner: Kaushal Shelke.
 
+## 2026-11-30 — Frozen POPE-COCO M2 core artifacts
+
+Date: 2026-11-30
+
+Decision: Freeze the core POPE task as the official `adversarial` variant with
+source annotation SHA-256
+`420b3407db1fa9f1187a805dca41cb7b97fd91504e6c2179706188c107fb8ef8`.
+Use split seed `590` and the achieved whole-image allocation of 17 pilot images
+(102 questions), 399 development images (2,394 questions), and 84 test images
+(504 questions). Every image contributes three yes and three no questions, so
+each split is exactly label-balanced. The recorded validation has no duplicate
+question IDs, image/group/checksum leakage, or question split conflicts.
+
+For POPE corruptions, retain darkness factors `0.60` and `0.35` and Pillow
+Gaussian-blur radius `1.5`, plus clean. Reject darkness `0.15` and blur radii
+`3.0` and `6.0` as whole severity levels. Use
+`configs/m2/pope-corruptions-v1.json`; apply all transforms before the model
+processor. Keep every question in every retained condition, including pilot
+questions judged visually difficult. Do not remove individual records based on
+answerability or future model correctness.
+
+Reason and evidence: The private model-blind pilot contained 102 questions and
+612 corrupted candidate variants. Human answerability was 101/102 (99.02%) at
+darkness `0.60`, 99/102 (97.06%) at darkness `0.35`, 65/102 (63.73%) at
+darkness `0.15`, 98/102 (96.08%) at blur `1.5`, 84/102 (82.35%) at blur `3.0`,
+and 65/102 (63.73%) at blur `6.0`. The retained levels form the useful mild
+range before the sharp answerability drop. The final retained pilot contains
+408 variants: 102 clean and 306 corrupted. Of the retained corrupted variants,
+298 were marked answerable and 8 unanswerable.
+
+The consistency audit flagged question `1038` because darkness `0.60` was
+marked unanswerable while the two stronger darkness candidates were marked
+answerable. Kaushal re-inspected the complex/ambiguous image and explicitly
+preserved the original judgments. The flags and disposition are evidence, not
+a reason to silently rewrite human labels. Severity selection uses aggregate
+model-blind review and whole levels; no model output or test accuracy informed
+the choice.
+
+Alternatives considered: use POPE `random` or `popular`; rejected for the core
+because the already-inspected adversarial variant better targets plausible
+co-occurrence hallucinations while preserving exact balance. Retain the three
+strong levels; rejected because their answerability dropped substantially.
+Delete only the unanswerable records; rejected because it would break complete
+paired cohorts and make the evaluated sample condition-dependent.
+
+Effect on comparability: Every model candidate uses the same 3,000 POPE
+questions and the same four retained conditions. Any change to the POPE
+variant, split seed/allocation, transform values/stage, or manifest hashes
+creates a new protocol and artifact version. Private artifact counts and hashes
+are recorded in `configs/m2/pope-core-v1-evidence.json`; the repository records
+the user-reported summary but does not contain or independently inspect the raw
+images or private manifests.
+
+Protocol version/hash: `pope-core-v1`, frozen for M2. Together with
+`celeba-core-v1`, this completes the data-manifest and corruption-selection
+requirements of M2. M3 prompt, parser, decoding, cache schema, and memory caps
+remain unfrozen.
+
+Owner: Kaushal Shelke, model-blind human reviewer.
+
 ## Template for a new decision
 
 Date:
