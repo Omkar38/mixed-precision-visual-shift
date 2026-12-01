@@ -191,3 +191,31 @@ def test_different_candidates_do_not_share_cache_entries(tmp_path):
     assert counters.cached == 0
     assert counters.generated == 2
     assert len(PredictionCache(path)) == 4
+
+
+def test_variants_load_question_major_so_partial_runs_stay_paired(tmp_path):
+    """Manifests are written clean-first; a killed job must not lose a condition.
+
+    Sweeping in file order would complete every clean answer before any blur
+    one, so a walltime kill leaves an unpaired cache. Question-major order
+    makes partial progress a set of complete questions instead.
+    """
+    from mpvs.data.manifests import write_jsonl_atomic
+    from mpvs.inference import load_variants
+
+    variants = make_variants(tmp_path, count=4)
+    manifest = tmp_path / "variants.jsonl"
+    write_jsonl_atomic(manifest, [v.to_dict() for v in variants])
+
+    loaded = load_variants(manifest)
+    assert len(loaded) == len(variants)
+
+    # Truncating the sweep must still leave whole questions behind.
+    prefix = loaded[:4]
+    by_question = {}
+    for variant in prefix:
+        by_question.setdefault(variant.assigned.record.question_id, set()).add(
+            variant.corruption.kind
+        )
+    assert all(kinds == {"clean", "darkness"} for kinds in by_question.values())
+    assert len(by_question) == 2

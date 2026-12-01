@@ -23,6 +23,11 @@ dist/
 .DS_Store
 
 # Restricted data, weights, and generated outputs
+*.zip
+/private/
+/celeba/
+/pope-coco/
+/Colab Notebooks/
 /data/
 /datasets/
 /models/

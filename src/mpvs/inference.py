@@ -52,10 +52,27 @@ def variant_corruption_signature(variant: VariantRecord) -> str:
 
 
 def load_variants(path: Path) -> list[VariantRecord]:
-    """Read a variant manifest produced by `mpvs m2-expand-variants`."""
+    """Read a variant manifest, ordered so partial progress stays analysable.
+
+    Manifests are written as lexicographically sorted canonical JSON, which
+    groups every `clean` variant ahead of every corrupted one. Sweeping in that
+    order means a job killed at 60% has all the clean answers and none of the
+    blur ones, which is unpaired and cannot be analysed at all.
+
+    Ordering question-major instead means partial progress is a set of
+    *complete* questions, every condition present, which is directly usable.
+    """
     from mpvs.data.manifests import read_jsonl
 
-    return [VariantRecord.from_dict(row) for row in read_jsonl(Path(path))]
+    variants = [VariantRecord.from_dict(row) for row in read_jsonl(Path(path))]
+    return sorted(
+        variants,
+        key=lambda v: (
+            v.assigned.record.question_id,
+            v.corruption.kind,
+            v.corruption.severity_id,
+        ),
+    )
 
 
 def build_image(variant: VariantRecord, image_root: Path):

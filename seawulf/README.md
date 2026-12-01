@@ -20,17 +20,13 @@ written outside `results/` intentionally.
 
 ## Private data
 
-CelebA images and the frozen `celeba-core-v1` manifests are **not** in this
-repository and must not be committed. Copy them to scratch yourself and point
-the jobs at them:
+CelebA images, COCO images, and the frozen manifests are **not** in this
+repository and must not be committed. `seawulf/stage_data.sh` unpacks the Drive
+export, verifies it, and writes the environment file the jobs read.
 
-~~~bash
-export MPVS_VARIANTS=/gpfs/scratch/$USER/private/celeba-core-v1-variants.jsonl
-export MPVS_IMAGE_ROOT=/gpfs/scratch/$USER/private/celeba/images
-~~~
-
-The CelebA research-use agreement still applies on the cluster. Keep the data
-in your own scratch, do not world-read it, and do not copy it into the repo.
+The CelebA research-use agreement still applies on the cluster. The staging
+script sets `private/` to mode 700; keep it that way and do not copy the data
+into the repo.
 
 ## 0. Log in and clone
 
@@ -75,7 +71,26 @@ bash seawulf/stage_model.sh 2>&1 | tee /gpfs/scratch/$USER/results/mpvs_model_do
 About 4.5 GB, pinned to revision `482adb53…`. The GPU jobs run with
 `HF_HUB_OFFLINE=1` and will not reach the network, so this must succeed first.
 
-## 3. Verify M1 reproduces on A100 (do this before any evaluation)
+## 3. Stage and verify the data
+
+~~~bash
+export MPVS_DATA_ZIP=$HOME/mixed-precision-visual-shift-<timestamp>.zip
+bash seawulf/stage_data.sh 2>&1 | tee /gpfs/scratch/$USER/results/mpvs_stage_data.log
+~~~
+
+This unpacks the drop, extracts CelebA images, **verifies every referenced
+image against the SHA-256 recorded in the manifests**, expands the variant
+manifests for development and test, and writes `private/env.sh`.
+
+The checksum step matters more than it looks. A wrong image root does not
+crash: it produces confident answers about the wrong picture. Set
+`MPVS_HASH_LIMIT=200` to spot-check instead of hashing all 1,200 CelebA and
+483 COCO images.
+
+Note the CelebA image root must be the extracted `img_align_celeba` directory
+itself, because `image_relpath` in the manifests is a bare filename.
+
+## 4. Verify M1 reproduces on A100 (do this before any evaluation)
 
 ~~~bash
 module load slurm
@@ -94,10 +109,10 @@ rather than re-freezing caps from the new numbers.
 
 Expected: `OK: all 8 candidates reproduced the audited byte counts exactly.`
 
-## 4. Measure throughput (the number that sizes everything)
+## 5. Measure throughput (the number that sizes everything)
 
 ~~~bash
-export MPVS_VARIANTS=... MPVS_IMAGE_ROOT=...
+. /gpfs/scratch/$USER/private/env.sh
 sbatch seawulf/m3_pilot_a100.slurm
 ~~~
 
@@ -109,7 +124,7 @@ is **not** a throughput number. At 4 s the full design is ~106 GPU-hours; at
 
 Set `--time` in `m3_sweep_a100.slurm` from the per-candidate hours it reports.
 
-## 5. Run the sweep
+## 6. Run the sweep
 
 ~~~bash
 sbatch seawulf/m3_sweep_a100.slurm
@@ -136,7 +151,7 @@ Add mail after submitting, which keeps a personal address out of tracked files:
 scontrol update JobId=<id> MailType=END,FAIL MailUser=<your address>
 ~~~
 
-## 6. Analyse
+## 7. Analyse
 
 ~~~bash
 export MPVS_AUDIT_SUMMARY=/gpfs/scratch/$USER/results/mpvs_m1_audit_<JOBID>/m1-audit-a100-summary.json
@@ -175,10 +190,55 @@ answers permanently recorded.
 |---|---|---|---|
 | 1 | `setup.sh` | no | the venv must match every job |
 | 2 | `stage_model.sh` | no | compute nodes run offline |
-| 3 | `m1_audit_a100.slurm` | yes | caps are invalid if storage does not reproduce |
-| 4 | `m3_pilot_a100.slurm` | yes | throughput sizes the sweep walltime |
-| 5 | `m3_sweep_a100.slurm` | yes | the main run |
-| 6 | `m4_analyze.sh` | no | needs a complete, paired cache |
+| 3 | `stage_data.sh` | no | a wrong image root silently answers about the wrong picture |
+| 4 | `m1_audit_a100.slurm` | yes | caps are invalid if storage does not reproduce |
+| 5 | `m3_pilot_a100.slurm` | yes | throughput sizes the sweep walltime |
+| 6 | `m3_sweep_a100.slurm` | yes | the main run |
+| 7 | `m4_analyze.sh` | no | needs a complete, paired cache |
+
+## Frozen scope and cost
+
+| Domain | dev | test | conditions | answers (x8 configs) |
+|---|---:|---:|---:|---:|
+| CelebA `celeba-core-v1` | 605 | 497 | 5 | 44,080 |
+| POPE `pope-core-v1` | 2,394 | 504 | 4 | 92,736 |
+| **Total** | | | | **136,816** |
+
+POPE's development split holds 79.8% of its records, so POPE development alone
+is 76,608 answers, 56% of the whole budget, spent purely on selection.
+Selection does not need a development set that large. Running CelebA first is
+the safer order: it is the smaller, fully frozen domain, and one complete
+domain with a real Δ beats two unfinished ones.
+
+To switch domains:
+
+~~~bash
+export MPVS_VARIANTS=$MPVS_POPE_VARIANTS
+export MPVS_IMAGE_ROOT=$MPVS_POPE_IMAGES
+export MPVS_SWEEP_ID=pope-core-v1
+~~~
+
+## Checking what GPUs exist
+
+~~~bash
+module load slurm
+
+sinfo -s                                    # every partition, nodes idle/alloc
+sinfo -p a100,a100-long -o '%P %a %l %D %t %N'   # the A100 partitions
+sinfo -o '%P %G %D %t' | grep -i gpu         # partitions with a GRES gpu
+scontrol show node a100-01 | grep -E 'Gres|CfgTRES|State'   # one node in detail
+squeue -p a100-long -t PD -h | wc -l         # how deep the queue is
+squeue -u $USER
+squeue -j <JOBID> --start                    # estimated start time
+sacctmgr show assoc user=$USER format=Account,Partition,QOS   # what you may use
+~~~
+
+On a compute node, inside a job:
+
+~~~bash
+nvidia-smi
+nvidia-smi --query-gpu=name,memory.total,compute_cap,driver_version --format=csv
+~~~
 
 ## Limitations
 
