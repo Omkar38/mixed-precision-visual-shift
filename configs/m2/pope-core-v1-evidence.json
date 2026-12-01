@@ -1,0 +1,98 @@
+{
+  "schema_version": 1,
+  "status": "frozen_private_artifacts_user_reported_not_repository_inspected",
+  "run_id": "pope-core-v1",
+  "repository_commit": "3bb6a8845f51fb19421102d2cae4a60b4881e58d",
+  "variant": "adversarial",
+  "source": {
+    "annotation_sha256": "420b3407db1fa9f1187a805dca41cb7b97fd91504e6c2179706188c107fb8ef8",
+    "annotation_url": "https://raw.githubusercontent.com/AoiDragon/POPE/main/output/coco/coco_pope_adversarial.json",
+    "coco_image_base_url": "https://s3.amazonaws.com/images.cocodataset.org/val2014",
+    "image_checksum_mapping_sha256": "f80177b25a580435d04dd11322a0b25ac68038a116862806ea42c6a77546c57d",
+    "image_count": 500,
+    "question_count": 3000,
+    "label_counts": {
+      "no": 1500,
+      "yes": 1500
+    }
+  },
+  "split": {
+    "seed": 590,
+    "valid": true,
+    "duplicate_question_ids": [],
+    "group_leakage": [],
+    "original_image_leakage": [],
+    "question_id_split_conflicts": [],
+    "source_image_checksum_leakage": [],
+    "splits": {
+      "pilot": {
+        "group_count": 17,
+        "record_count": 102,
+        "label_counts": {
+          "no": 51,
+          "yes": 51
+        }
+      },
+      "development": {
+        "group_count": 399,
+        "record_count": 2394,
+        "label_counts": {
+          "no": 1197,
+          "yes": 1197
+        }
+      },
+      "test": {
+        "group_count": 84,
+        "record_count": 504,
+        "label_counts": {
+          "no": 252,
+          "yes": 252
+        }
+      }
+    }
+  },
+  "corruptions": {
+    "configuration": "configs/m2/pope-corruptions-v1.json",
+    "condition_count": 4,
+    "final_pilot_variant_count": 408,
+    "pilot_variants_sha256": "1c2750680dab940689bc16f27b195c32424b357d49db38b263378117766be2cf"
+  },
+  "answerability_review": {
+    "review_method": "Kaushal human visual review",
+    "candidate_decision_count": 612,
+    "candidate_answerable_count": 512,
+    "candidate_unanswerable_count": 100,
+    "accepted_decision_count": 306,
+    "accepted_answerable_count": 298,
+    "accepted_unanswerable_count": 8,
+    "accepted_decisions_sha256": "cee9fa76c9f9c3c8a71853389fc402ccf99fbdc1135e077be5a104a5dd4be781",
+    "monotonic_consistency_violation_count": 2,
+    "monotonic_consistency_violations": [
+      {
+        "question_id": "1038",
+        "kind": "darkness",
+        "severity_id": "dark-2-candidate"
+      },
+      {
+        "question_id": "1038",
+        "kind": "darkness",
+        "severity_id": "dark-3-candidate"
+      }
+    ],
+    "monotonic_review_note": "Question 1038 was re-inspected after two consistency flags. The image and queried object were visually complex and ambiguous, so the reviewer preserved the original checkbox decisions rather than forcing monotonic labels."
+  },
+  "private_file_sha256": {
+    "pilot-answerability.jsonl": "cee9fa76c9f9c3c8a71853389fc402ccf99fbdc1135e077be5a104a5dd4be781",
+    "pilot-variants.jsonl": "1c2750680dab940689bc16f27b195c32424b357d49db38b263378117766be2cf",
+    "pilot-variants.jsonl.metadata.json": "1f4639515f4b8906f39d8227a01165740d58b8202734655bb6d8b48f73abc3a1",
+    "pope-corruptions-v1.json": "c8b713f14c7e2f6a6aebecb40bf89a0c7ac928783e3ad419399e7989b6752aef",
+    "pope-normalized.jsonl": "c2baf830eed004cec05ee06f26a3fd216052a9b0b0d0cabe66f66b065c41e31a",
+    "pope-normalized.jsonl.metadata.json": "71c3aaed35148d486e887cd0ca8f8185ce00cfed3d5804263230704b4c671c20",
+    "splits/development.jsonl": "41c57c13b10c8d31fb7be613bae8e938633294d1734f71f5fa383f858f3ed326",
+    "splits/pilot.jsonl": "746784a3a80d0820da287d4aa4f9204f6821c770992eb30d92613be977f9c0b0",
+    "splits/split-summary.json": "c243014ab596a1a1598f3950460c74a6c5a3b0c50a9fde378474579034f55b13",
+    "splits/test.jsonl": "5802bab6860d26273b684d2cf23713c71af000acb216e666616b5ef38e35eb52"
+  },
+  "canonical_user_reported_run_summary_sha256": "54e4c11741de5343cd1c38c6b3138ce749e85c7e8558761491305992895aa992",
+  "private_artifacts_tracked": false
+}
