@@ -67,7 +67,8 @@ python3 -m venv "$VENV"
     "accelerate==1.15.0" \
     "bitsandbytes==0.50.2" \
     "huggingface_hub>=0.25" \
-    "pillow" "numpy" "scipy" "num2words==0.5.14" "sentencepiece==0.2.2"
+    "pillow" "numpy" "scipy" "num2words==0.5.14" "sentencepiece==0.2.2" \
+    "pytest"
 
 "$VENV/bin/python" -m pip install -e "$REPO"
 

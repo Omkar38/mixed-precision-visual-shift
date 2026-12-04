@@ -68,7 +68,9 @@ therefore every measured memory cap.
 bash seawulf/stage_model.sh 2>&1 | tee /gpfs/scratch/$USER/results/mpvs_model_download.log
 ~~~
 
-About 4.5 GB, pinned to revision `482adb53…`. The GPU jobs run with
+About 9 GB on disk across two safetensors shards, pinned to revision
+`482adb53…`. (The 4.49 GB figure elsewhere is FP16 *in-memory* weight storage,
+which is the quantity the memory caps are defined on.) The GPU jobs run with
 `HF_HUB_OFFLINE=1` and will not reach the network, so this must succeed first.
 
 ## 3. Stage and verify the data
