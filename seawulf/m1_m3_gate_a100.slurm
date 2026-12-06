@@ -42,20 +42,20 @@ export TRANSFORMERS_OFFLINE=1
 export TOKENIZERS_PARALLELISM=false
 export OMP_NUM_THREADS=4
 
-set +u
-module load python/3.12.0
-module load cuda121/toolkit/12.1
-set -u
+# Module trees differ between the login node and the A100 nodes, so the
+# environment setup is shared and tolerant. See seawulf/_job_env.sh.
+. "$REPO/seawulf/_job_env.sh"
 
-[[ -x "$PY" ]] || { echo "ERROR: run seawulf/setup.sh first" >&2; exit 1; }
 [[ -f "$MODEL_PATH/config.json" ]] || { echo "ERROR: run seawulf/stage_model.sh first" >&2; exit 1; }
 [[ -f "$VARIANTS" ]] || { echo "ERROR: no variant manifest at $VARIANTS" >&2; exit 1; }
 
 cd "$REPO"
 git rev-parse HEAD > "$RUN_DIR/git_commit.txt"
 "$PY" -m pip freeze > "$RUN_DIR/python_packages.txt"
-nvidia-smi -q > "$RUN_DIR/nvidia_smi.txt"
-nvidia-smi --query-gpu=name,memory.total,compute_cap --format=csv,noheader
+# Informational only: torch ships its own CUDA runtime, so a missing
+# nvidia-smi on PATH must not abort an otherwise healthy job.
+nvidia-smi -q > "$RUN_DIR/nvidia_smi.txt" 2>/dev/null || echo "nvidia-smi unavailable"
+nvidia-smi --query-gpu=name,memory.total,compute_cap --format=csv,noheader 2>/dev/null || true
 
 "$PY" - <<'PY'
 import torch, bitsandbytes

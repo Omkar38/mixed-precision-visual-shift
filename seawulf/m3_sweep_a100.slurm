@@ -62,18 +62,16 @@ export TRANSFORMERS_OFFLINE=1
 export TOKENIZERS_PARALLELISM=false
 export OMP_NUM_THREADS=4
 
-set +u
-module load python/3.12.0
-module load cuda121/toolkit/12.1
-set -u
+# Module trees differ between the login node and the A100 nodes, so the
+# environment setup is shared and tolerant. See seawulf/_job_env.sh.
+. "$REPO/seawulf/_job_env.sh"
 
-[[ -x "$PY" ]] || { echo "ERROR: run seawulf/setup.sh first" >&2; exit 1; }
 [[ -f "$MODEL_PATH/config.json" ]] || { echo "ERROR: run seawulf/stage_model.sh first" >&2; exit 1; }
 [[ -f "$VARIANTS" ]] || { echo "ERROR: no variant manifest at $VARIANTS" >&2; exit 1; }
 
 cd "$REPO"
 git rev-parse HEAD > "$RUN_DIR/git_commit.txt"
-nvidia-smi --query-gpu=name,memory.total --format=csv,noheader > "$RUN_DIR/gpu.txt"
+nvidia-smi --query-gpu=name,memory.total --format=csv,noheader > "$RUN_DIR/gpu.txt" 2>/dev/null || true
 
 echo "=== task $SLURM_ARRAY_TASK_ID -> candidate $CANDIDATE ==="
 echo "cache shard: $CACHE"
