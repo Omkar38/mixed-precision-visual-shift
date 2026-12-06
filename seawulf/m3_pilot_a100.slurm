@@ -33,7 +33,7 @@ RUN_DIR="$RESULTS/mpvs_m3_pilot_$SLURM_JOB_ID"
 VARIANTS="${MPVS_VARIANTS:?set MPVS_VARIANTS to the variant manifest JSONL}"
 IMAGE_ROOT="${MPVS_IMAGE_ROOT:?set MPVS_IMAGE_ROOT to the CelebA image directory}"
 PILOT_CANDIDATE="${MPVS_PILOT_CANDIDATE:-v-fp16_c-fp16_l-fp16}"
-PILOT_LIMIT="${MPVS_PILOT_LIMIT:-240}"
+PILOT_LIMIT="${MPVS_PILOT_LIMIT:--1}"
 
 mkdir -p "$RUN_DIR/tmp" "$RESULTS/cuda_cache" "$RESULTS/hf_cache" "$RESULTS/torch_cache"
 export HF_HOME="$RESULTS/hf_cache"
@@ -85,7 +85,7 @@ if not per:
     raise SystemExit("No answers generated; cannot project cost.")
 print(f"measured: {per:.3f} s/answer ({t['answers_per_hour']:.0f} answers/hour)")
 print(f"invalid-answer rate in pilot: {t['invalid_answers']}/{t['generated']}")
-for label, answers in (("CelebA only (1,102 x 5 x 8)", 44_080), ("both domains", 88_000)):
+for label, answers in (("CelebA only (1,102 x 5 x 8)", 44_080), ("both domains", 136_816)):
     hours = answers * per / 3600.0
     print(f"  {label:<30} {answers:>7,} answers -> {hours:6.1f} GPU-hours "
           f"({hours/8:5.1f} h per candidate)")

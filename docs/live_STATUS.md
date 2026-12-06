@@ -338,3 +338,10 @@ Every coding session should append what changed, exact validation commands and o
   Remaining before claiming a fully frozen protocol: run the disjoint pilot to
   accept the prompt/parser and measured resource budget, then hash the final
   machine-readable protocol record.
+- Follow-up verifier fix (2026-12-06): the current-runtime M1 reports store
+  mismatched modules under `allocation_audit.components`, while
+  `verify_against_t4.py` incorrectly fell back to calling `.get()` on the
+  list-valued module audit. This crashed before writing `t4-reproduction.json`.
+  The verifier now reads nested coverage correctly; two regression tests were
+  added. Validation now passes **120 tests** plus `git diff --check`. Existing
+  candidate audit JSON remains valid and does not need to be regenerated.
