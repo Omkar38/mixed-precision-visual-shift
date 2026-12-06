@@ -92,8 +92,14 @@ for candidate in "${CANDIDATES[@]}"; do
     set -e
 done
 
+# summarize exits 4 when acceptance is not met. That is information, not a
+# reason to abort before the T4 comparison that explains which candidates
+# failed and by how much.
+set +e
 "$PY" -m mpvs.cli summarize "$RUN_DIR"/candidates/*.json \
     --output "$RUN_DIR/m1-audit-a100-summary.json"
+echo "summarize exit=$?"
+set -e
 
 set +e
 "$PY" seawulf/verify_against_t4.py \

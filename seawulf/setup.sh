@@ -56,13 +56,20 @@ python3 -m venv "$VENV"
 "$VENV/bin/python" -m pip install --upgrade pip wheel setuptools
 
 # Transformers is pinned at 4.52.4 because 5.x fails SmolVLM image-token
-# merging; this was found by testing, not by reading release notes. torch is
-# the cu121 build to match the cuda121 toolkit module. bitsandbytes is pinned
-# to the version used for the accepted T4 audit so the NF4 metadata layout,
-# and therefore every measured memory cap, stays identical.
+# merging; this was found by testing, not by reading release notes.
+#
+# torch must be >= 2.5. transformers 4.52.4 sets ALL_PARALLEL_STYLES to None
+# unless `is_torch_greater_or_equal("2.5")`, and then post_init does
+# `if v not in ALL_PARALLEL_STYLES` for any model carrying a tp plan. Llama
+# carries one, so every SmolVLM load under torch 2.4.1 died with
+# "TypeError: argument of type 'NoneType' is not iterable".
+#
+# bitsandbytes is pinned to the version used for the accepted T4 audit so the
+# NF4 metadata layout, and therefore every measured memory cap, stays
+# identical.
 "$VENV/bin/python" -m pip install \
     --extra-index-url https://download.pytorch.org/whl/cu121 \
-    "torch==2.4.1" \
+    "torch==2.5.1" \
     "transformers==4.52.4" \
     "accelerate==1.15.0" \
     "bitsandbytes==0.50.2" \
