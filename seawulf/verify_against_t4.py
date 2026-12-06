@@ -47,6 +47,17 @@ def check_policy(report: dict[str, Any], reference: dict[str, Any]) -> list[str]
     return problems
 
 
+def allocation_offenders(coverage: dict[str, Any]) -> tuple[list[str], list[str]]:
+    """Return nested component mismatches and top-level unclassified modules."""
+    mismatched = [
+        name
+        for details in (coverage.get("components") or {}).values()
+        for name in (details.get("mismatched_modules") or [])
+    ]
+    unclassified = list(coverage.get("unclassified_quantized_modules") or [])
+    return mismatched, unclassified
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--reference", type=pathlib.Path, required=True)
@@ -71,7 +82,6 @@ def main() -> int:
         memory = report.get("memory") or {}
         got = memory.get("total_weight_storage_bytes")
         coverage = report.get("allocation_audit") or {}
-        audit = report.get("module_audit") or {}
 
         row = {
             "candidate": candidate_id,
@@ -93,10 +103,16 @@ def main() -> int:
             )
         if report.get("supported") is not True:
             failures.append(f"{candidate_id}: realized allocation did not match the request")
-        for key in ("mismatched_modules", "unclassified_quantized_modules"):
-            offenders = coverage.get(key) or audit.get(key) or []
-            if offenders:
-                failures.append(f"{candidate_id}: {len(offenders)} entries in {key}")
+        mismatched, unclassified = allocation_offenders(coverage)
+        if mismatched:
+            failures.append(
+                f"{candidate_id}: {len(mismatched)} entries in mismatched_modules"
+            )
+        if unclassified:
+            failures.append(
+                f"{candidate_id}: {len(unclassified)} entries in "
+                "unclassified_quantized_modules"
+            )
         if got is None:
             failures.append(f"{candidate_id}: memory.total_weight_storage_bytes missing")
         elif got != want:

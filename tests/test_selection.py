@@ -25,13 +25,24 @@ CANDIDATES = [
 ]
 
 
-def row(candidate, group, split, kind, correct, label="yes", valid=True, parsed=None):
+def row(
+    candidate,
+    group,
+    split,
+    kind,
+    correct,
+    label="yes",
+    valid=True,
+    parsed=None,
+    severity=None,
+):
     return {
         "key_fields": {"candidate_id": candidate},
         "variant_id": f"{group}::{kind}",
         "group_id": group,
         "split": split,
         "corruption_kind": kind,
+        "corruption_severity_id": severity or ("clean" if kind == "clean" else "s1"),
         "label": label,
         "parsed": parsed if parsed is not None else (label if correct else "no"),
         "valid": valid,
@@ -119,6 +130,33 @@ def test_mixture_never_duplicates_a_group_across_conditions():
         assert len(kinds) == 1
 
 
+def test_target_condition_is_filtered_and_mixture_budget_matches_clean():
+    rows = []
+    for group in ("g1", "g2"):
+        rows.extend(
+            [
+                row("small", group, "development", "clean", True),
+                row("small", group, "development", "darkness", True, severity="d1"),
+                row("small", group, "development", "darkness", False, severity="d2"),
+                row("small", group, "development", "blur", False, severity="b1"),
+            ]
+        )
+    clean = development_rows_for_strategy(rows, "clean", seed=1)
+    target = development_rows_for_strategy(
+        rows, "target", seed=1, target_kind="darkness", target_severity_id="d1"
+    )
+    mixed = development_rows_for_strategy(
+        rows,
+        "mixed",
+        seed=1,
+        target_fraction=0.5,
+        target_kind="darkness",
+        target_severity_id="d1",
+    )
+    assert len(clean) == len(target) == len(mixed) == 2
+    assert {r["corruption_severity_id"] for r in target} == {"d1"}
+
+
 def test_delta_is_computed_on_target_test_rows_only():
     rows = {
         "small": [
@@ -197,3 +235,28 @@ def test_selection_stability_reports_a_flip_rate():
     report = selection_stability(rows, CANDIDATES, 2_000, "clean", resamples=60, seed=7)
     assert report["modal_frequency"] < 1.0
     assert sum(report["win_counts"].values()) + report["undecided"] == 60
+
+
+def test_selection_stability_preserves_repeated_cluster_draws(monkeypatch):
+    """Sampling with replacement must not collapse duplicate groups into a set."""
+    import mpvs.bootstrap as bootstrap
+    from mpvs.selection import Selection
+
+    rows = {
+        candidate: [
+            row(candidate, "g1", "development", "clean", True),
+            row(candidate, "g2", "development", "clean", False),
+        ]
+        for candidate in ("small", "medium")
+    }
+    observed_sizes = []
+
+    def fake_select(rows_by_candidate, candidates, cap_bytes, strategy, **kwargs):
+        observed_sizes.append(
+            len([r for r in rows_by_candidate["small"] if r["split"] == "development"])
+        )
+        return Selection(cap_bytes, strategy, "small", 0.5, 2, ("small", "medium"), ())
+
+    monkeypatch.setattr(bootstrap, "select_at_cap", fake_select)
+    bootstrap.selection_stability(rows, CANDIDATES, 2_000, "clean", resamples=20, seed=4)
+    assert observed_sizes == [2] * 20

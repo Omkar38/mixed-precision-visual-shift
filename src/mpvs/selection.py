@@ -109,6 +109,8 @@ def development_rows_for_strategy(
     *,
     seed: int,
     target_fraction: float | None = None,
+    target_kind: str | None = None,
+    target_severity_id: str | None = None,
 ) -> list[dict[str, Any]]:
     """Pick the development rows a strategy is allowed to score on.
 
@@ -117,7 +119,11 @@ def development_rows_for_strategy(
     """
     development = [r for r in rows if r.get("split") == DEVELOPMENT]
     clean = [r for r in development if r.get("corruption_kind") == CLEAN_KIND]
-    target = [r for r in development if r.get("corruption_kind") != CLEAN_KIND]
+    target = [
+        r
+        for r in development
+        if _matches_target(r, target_kind, target_severity_id)
+    ]
 
     if strategy == "clean":
         return clean
@@ -132,9 +138,10 @@ def development_rows_for_strategy(
         for row in development:
             side = assignment.get(row["group_id"])
             is_clean = row.get("corruption_kind") == CLEAN_KIND
+            is_target = _matches_target(row, target_kind, target_severity_id)
             if side == "clean" and is_clean:
                 chosen.append(row)
-            elif side == "target" and not is_clean:
+            elif side == "target" and is_target:
                 chosen.append(row)
         return chosen
     raise ValueError(f"unknown selection strategy: {strategy!r}")
@@ -148,6 +155,8 @@ def select_at_cap(
     *,
     seed: int,
     target_fraction: float | None = None,
+    target_kind: str | None = None,
+    target_severity_id: str | None = None,
 ) -> Selection | None:
     """Choose one candidate at a cap using development rows only.
 
@@ -163,9 +172,20 @@ def select_at_cap(
     for candidate in eligible:
         rows = rows_by_candidate.get(candidate.candidate_id, [])
         subset = development_rows_for_strategy(
-            rows, strategy, seed=seed, target_fraction=target_fraction
+            rows,
+            strategy,
+            seed=seed,
+            target_fraction=target_fraction,
+            target_kind=target_kind,
+            target_severity_id=target_severity_id,
         )
         scored.append((accuracy(subset), candidate, len(subset)))
+
+    sample_sizes = {entry[2] for entry in scored}
+    if len(sample_sizes) != 1 or sample_sizes == {0}:
+        raise ValueError(
+            f"eligible candidates do not share one non-empty development budget: {sorted(sample_sizes)}"
+        )
 
     best_accuracy = max(entry[0] for entry in scored)
     tied = [entry for entry in scored if entry[0] == best_accuracy]
@@ -183,10 +203,26 @@ def select_at_cap(
     )
 
 
-def target_test_rows(rows: Sequence[dict[str, Any]]) -> list[dict[str, Any]]:
+def _matches_target(
+    row: dict[str, Any], target_kind: str | None, target_severity_id: str | None
+) -> bool:
+    if row.get("corruption_kind") == CLEAN_KIND:
+        return False
+    if target_kind is not None and row.get("corruption_kind") != target_kind:
+        return False
+    return target_severity_id is None or row.get("corruption_severity_id") == target_severity_id
+
+
+def target_test_rows(
+    rows: Sequence[dict[str, Any]],
+    target_kind: str | None = None,
+    target_severity_id: str | None = None,
+) -> list[dict[str, Any]]:
     """Held-out rows under the shifted condition. Used only after selection."""
     return [
-        r for r in rows if r.get("split") == TEST and r.get("corruption_kind") != CLEAN_KIND
+        r
+        for r in rows
+        if r.get("split") == TEST and _matches_target(r, target_kind, target_severity_id)
     ]
 
 
@@ -194,10 +230,20 @@ def delta_percentage_points(
     rows_by_candidate: dict[str, Sequence[dict[str, Any]]],
     target_selected: str,
     source_selected: str,
+    target_kind: str | None = None,
+    target_severity_id: str | None = None,
 ) -> dict[str, Any]:
     """Δ = target-selected minus source-selected accuracy on the same test rows."""
-    target_rows = target_test_rows(rows_by_candidate.get(target_selected, []))
-    source_rows = target_test_rows(rows_by_candidate.get(source_selected, []))
+    target_rows = target_test_rows(
+        rows_by_candidate.get(target_selected, []), target_kind, target_severity_id
+    )
+    source_rows = target_test_rows(
+        rows_by_candidate.get(source_selected, []), target_kind, target_severity_id
+    )
+    target_ids = {row["variant_id"] for row in target_rows}
+    source_ids = {row["variant_id"] for row in source_rows}
+    if not target_ids or target_ids != source_ids:
+        raise ValueError("selected candidates do not share the same non-empty target test variants")
     target_accuracy = accuracy(target_rows)
     source_accuracy = accuracy(source_rows)
     return {
@@ -208,4 +254,6 @@ def delta_percentage_points(
         "delta_percentage_points": 100.0 * (target_accuracy - source_accuracy),
         "test_n": len(target_rows),
         "identical_selection": target_selected == source_selected,
+        "target_kind": target_kind,
+        "target_severity_id": target_severity_id,
     }

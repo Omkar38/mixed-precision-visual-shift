@@ -277,3 +277,71 @@ Every coding session should append what changed, exact validation commands and o
 - Checked Python syntax, all local Markdown links, the eight unique requested precision tuples, the draft-run gate, and the shared Claude instruction import; all passed.
 - Confirmed the repository snapshot omits student IDs.
 - No model downloads, GPU inference, or scientific experiments were run.
+
+## 2026-12-05 — Consolidated Colab execution notebook
+
+- Added `notebooks/m3_m4_colab_runner.ipynb` as a Colab alternative to the
+  SeaWulf execution scripts. It mounts Google Drive, clones/updates the selected
+  branch, installs the pinned model-facing packages, runs the unit tests,
+  verifies private images against the frozen manifest checksums, expands
+  development/test variants, and persists prediction shards and run records in
+  Drive so a disconnected runtime can resume.
+- The default path is a small vertical slice: two candidates, one clean
+  condition, one selected target condition, and a small number of whole
+  development/test groups. Its M4 output is explicitly diagnostic and must not
+  be reported as an experimental result.
+- The complete eight-candidate M1 audit, full sweep, and full M4 analysis are
+  available behind separate configuration flags. Bulk inference is disabled by
+  default. The notebook requires a fresh eight-candidate audit in the current
+  runtime before it permits the full sweep.
+- Validation: notebook JSON loaded successfully; all 14 code cells compiled
+  with `ast.parse`; `conda run -n mpvs-m1 python -m pytest -q` passed **108
+  tests**; `git diff --check` passed.
+- Hardened the private-repository clone cell after a Colab failure: it now
+  rejects Markdown-formatted clone URLs, uses `GIT_ASKPASS` so a Colab secret
+  never appears in the Git command or traceback, deletes the temporary helper,
+  and stores a credential-free remote URL. Revalidation found no token pattern
+  in project files.
+- Not GPU-tested in this change. No model download, private-data verification,
+  prediction generation, or accuracy analysis was run locally.
+- Next: run the notebook's default vertical slice on Colab. Before enabling the
+  bulk sweep, correct and test condition-specific M4 selection, equal
+  clean/target/mixed budgets, repeated-cluster development bootstrapping,
+  incomplete-coverage rejection, and the full cache/protocol signature.
+
+## 2026-12-05 — Final M2-to-M4 Colab integration
+
+- Added `notebooks/mpvs_final_colab.ipynb`. It consumes the frozen private M2
+  manifests/corruption files from Drive, validates split leakage and every
+  referenced image checksum, expands pilot/development/test variants, runs the
+  disjoint pilot, and stores one resumable Drive cache per candidate.
+- Corrected `m3-run --limit`: it now counts newly generated answers after cache
+  skips, so repeated Colab chunks advance instead of rechecking one prefix.
+  Real-image inference summaries now include peak allocated/reserved CUDA
+  memory.
+- Corrected M4 to require an explicit target corruption and severity, keep
+  clean/target/mixed development budgets equal, preserve repeated development
+  clusters in bootstrap samples, require identical non-empty target test
+  variants, and reject incomplete candidate coverage.
+- Replaced the first-word parser with versioned strict single-token parsing.
+  Explanatory text is invalid and remains counted incorrect.
+- The full-sweep notebook cell is disabled by default. Enabling it requires a
+  current-runtime eight-candidate audit that exactly reproduces the accepted T4
+  weight-byte reference. Final analysis also requires every candidate shard to
+  contain the complete variant set and writes one report per accepted target
+  condition.
+- Validation: notebook JSON and all code cells parsed; `conda run -n mpvs-m1
+  python -m pytest -q` passed **112 tests**; `git diff --check` passed. No new
+  GPU run or bulk inference was performed by this code change.
+- Prediction cache keys now also bind the source-image checksum, complete
+  variant-manifest checksum, and preprocessing/runtime package signature.
+  Remaining before claiming a fully frozen protocol: run the disjoint pilot to
+  accept the prompt/parser and measured resource budget, then hash the final
+  machine-readable protocol record.
+- Follow-up verifier fix (2026-12-06): the current-runtime M1 reports store
+  mismatched modules under `allocation_audit.components`, while
+  `verify_against_t4.py` incorrectly fell back to calling `.get()` on the
+  list-valued module audit. This crashed before writing `t4-reproduction.json`.
+  The verifier now reads nested coverage correctly; two regression tests were
+  added. Validation now passes **120 tests** plus `git diff --check`. Existing
+  candidate audit JSON remains valid and does not need to be regenerated.

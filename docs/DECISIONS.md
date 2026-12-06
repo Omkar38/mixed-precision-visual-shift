@@ -163,3 +163,24 @@ Previously `2` and `2.0` produced different `signature` digests and `True` was
 accepted as a blur radius, so one transform could hold three distinct cache
 keys. Cache keys must include the image transformation, so this was a
 correctness defect rather than a style issue. Two regression tests cover it.
+
+## 2026-12-05 — Corrected M3/M4 integration contract
+
+The integrated Colab path uses the frozen private M2 manifests and corruption
+files produced by the model-blind Gauri workflow, then runs the main-branch
+M3/M4 implementation only after revalidating split leakage, every referenced
+image checksum, and the current-runtime eight-candidate M1 audit.
+
+Analysis is now defined for exactly one `(corruption kind, severity ID)` per
+report. Clean, target, and mixed selection therefore use one condition per
+question and an equal development budget. Candidate caches must cover an
+identical, non-empty variant set; incomplete coverage is a hard analysis error,
+not a warning. Development stability resampling preserves repeated cluster
+draws instead of collapsing them into a set.
+
+The proposed strict parser is implemented as `strict-single-token-v2`: after
+case and whitespace normalization, only `yes` or `no` with at most one terminal
+punctuation mark is valid. Explanations such as `yes because ...` are invalid.
+This parser and the prompt remain subject to the disjoint pilot acceptance
+check before the protocol is frozen; test output must not be used to revise
+them.

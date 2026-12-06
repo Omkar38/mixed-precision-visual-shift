@@ -14,6 +14,9 @@ def key(**overrides):
         effective_configuration_signature="sig-a",
         corruption_signature="corr-a",
         evaluation_signature="eval-a",
+        source_image_sha256="a" * 64,
+        manifest_sha256="b" * 64,
+        runtime_signature="runtime-a",
         variant_id="q1::clean::s0",
     )
     fields.update(overrides)
@@ -28,6 +31,9 @@ def key(**overrides):
         "corruption_signature",
         "evaluation_signature",
         "model_revision",
+        "source_image_sha256",
+        "manifest_sha256",
+        "runtime_signature",
     ],
 )
 def test_every_key_component_is_required(field):
@@ -45,6 +51,9 @@ def test_every_key_component_is_required(field):
         ("evaluation_signature", "eval-b"),
         ("variant_id", "q1::darkness::s1"),
         ("model_revision", "deadbeef"),
+        ("source_image_sha256", "c" * 64),
+        ("manifest_sha256", "d" * 64),
+        ("runtime_signature", "runtime-b"),
     ],
 )
 def test_changing_any_component_changes_the_digest(field, value):

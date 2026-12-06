@@ -21,8 +21,7 @@ def add_run_parsers(subparsers: argparse._SubParsersAction) -> None:
     run.add_argument("--cache", type=Path, required=True)
     run.add_argument("--model-id", default=None, help="local staged path or hub id")
     run.add_argument("--device", choices=("auto", "cpu", "cuda"), default="auto")
-    run.add_argument("--limit", type=int, default=None,
-                 help="stop after N newly generated answers (cached ones do not count)")
+    run.add_argument("--limit", type=int, default=None, help="stop after N uncached variants")
     run.add_argument("--splits", default=None, help="comma-separated split filter")
     run.add_argument("--summary", type=Path, default=None)
     run.set_defaults(func=run_predictions)
@@ -36,6 +35,8 @@ def add_run_parsers(subparsers: argparse._SubParsersAction) -> None:
     analyze.add_argument("--seed", type=int, default=590)
     analyze.add_argument("--resamples", type=int, default=2000)
     analyze.add_argument("--stability-resamples", type=int, default=500)
+    analyze.add_argument("--target-kind", required=True)
+    analyze.add_argument("--target-severity-id", required=True)
     analyze.add_argument("--output", type=Path, required=True)
     analyze.set_defaults(func=run_analysis)
 
@@ -45,9 +46,11 @@ def run_predictions(args: argparse.Namespace) -> int:
     from mpvs.inference import (
         generate_answer,
         load_variants,
+        preprocessing_runtime_signature,
         run_candidate,
         throughput_summary,
     )
+    from mpvs.data.manifests import sha256_file
     from mpvs.model import ModelSpec, load_candidate, resolve_device
     from mpvs.prompting import EvaluationSpec
     from mpvs.quantization import audit_modules, effective_signature, requested_candidates
@@ -84,6 +87,8 @@ def run_predictions(args: argparse.Namespace) -> int:
     # The cache key must carry the realized quantization state, not the request.
     signature = effective_signature(audit_modules(model))
     evaluation = EvaluationSpec()
+    manifest_sha256 = sha256_file(args.variants)
+    runtime_signature = preprocessing_runtime_signature()
     cache = PredictionCache(args.cache)
     if cache.truncated_lines:
         print(
@@ -93,9 +98,13 @@ def run_predictions(args: argparse.Namespace) -> int:
     print(f"Cache holds {len(cache)} answers before this run", flush=True)
 
     started = time.perf_counter()
+    if device.startswith("cuda"):
+        import torch
+
+        torch.cuda.synchronize()
+        torch.cuda.reset_peak_memory_stats()
     counters = run_candidate(
         variants=variants,
-        max_new=args.limit,
         image_root=args.image_root,
         cache=cache,
         candidate_id=candidate.id,
@@ -109,7 +118,12 @@ def run_predictions(args: argparse.Namespace) -> int:
         generate=lambda image, question: generate_answer(
             model, processor, device, image, question, evaluation
         ),
+        max_generated=args.limit,
+        manifest_sha256=manifest_sha256,
+        runtime_signature=runtime_signature,
     )
+    if device.startswith("cuda"):
+        torch.cuda.synchronize()
     wall = time.perf_counter() - started
 
     summary: dict[str, Any] = {
@@ -122,9 +136,17 @@ def run_predictions(args: argparse.Namespace) -> int:
         "evaluation": evaluation.to_dict(),
         "evaluation_signature": evaluation.signature,
         "variants_file": str(args.variants),
+        "variants_sha256": manifest_sha256,
+        "runtime_signature": runtime_signature,
         "cache": str(args.cache),
         "load_seconds": load_seconds,
         "throughput": throughput_summary(counters, wall),
+        "inference_peak_allocated_bytes": (
+            torch.cuda.max_memory_allocated() if device.startswith("cuda") else None
+        ),
+        "inference_peak_reserved_bytes": (
+            torch.cuda.max_memory_reserved() if device.startswith("cuda") else None
+        ),
     }
     print(json.dumps(summary["throughput"], indent=2), flush=True)
     if args.summary:
@@ -148,6 +170,8 @@ def run_analysis(args: argparse.Namespace) -> int:
         seed=args.seed,
         resamples=args.resamples,
         stability_resamples=args.stability_resamples,
+        target_kind=args.target_kind,
+        target_severity_id=args.target_severity_id,
     )
     write_json_atomic(args.output, report)
 

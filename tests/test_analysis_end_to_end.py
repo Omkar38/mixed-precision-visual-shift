@@ -7,6 +7,7 @@ model, which is the point of labelling synthetic success as not-evidence.
 """
 
 import json
+import hashlib
 
 from PIL import Image
 
@@ -37,6 +38,7 @@ def build_variants(image_root, groups):
     for index in range(groups):
         name = f"img{index}.png"
         Image.new("RGB", (8, 8), color=(index, 0, 0)).save(image_root / name)
+        source_sha256 = hashlib.sha256((image_root / name).read_bytes()).hexdigest()
         split = "development" if index % 2 == 0 else "test"
         record = NormalizedRecord(
             dataset="celeba",
@@ -47,6 +49,7 @@ def build_variants(image_root, groups):
             label="yes",
             identity_id=f"id{index}",
             attribute="Eyeglasses",
+            source_image_sha256=source_sha256,
         )
         assigned = AssignedRecord(record=record, split=split)
         variants.extend(VariantRecord(assigned=assigned, corruption=s) for s in SPECS)
@@ -101,6 +104,9 @@ def test_full_pipeline_recovers_the_planted_delta(tmp_path):
                     effective_configuration_signature=f"sig-{candidate}",
                     corruption_signature=variant.corruption.signature,
                     evaluation_signature=evaluation.signature,
+                    source_image_sha256=record.source_image_sha256,
+                    manifest_sha256="fixture-manifest",
+                    runtime_signature="fixture-runtime",
                     variant_id=variant.variant_id,
                 ),
                 {
@@ -125,7 +131,14 @@ def test_full_pipeline_recovers_the_planted_delta(tmp_path):
     summary_path = tmp_path / "summary.json"
     summary_path.write_text(json.dumps({"candidate_weight_bytes": CANDIDATE_BYTES}))
 
-    report = analyze(cache_path, summary_path, resamples=200, stability_resamples=50)
+    report = analyze(
+        cache_path,
+        summary_path,
+        resamples=200,
+        stability_resamples=50,
+        target_kind="darkness",
+        target_severity_id="d1",
+    )
 
     assert report["coverage"]["complete"] is True
     caps = {entry["cap_bytes"]: entry for entry in report["caps"]}
@@ -147,8 +160,8 @@ def test_full_pipeline_recovers_the_planted_delta(tmp_path):
     assert top["stability"]["clean"]["modal_frequency"] == 1.0
 
 
-def test_incomplete_coverage_is_flagged_not_silently_analysed(tmp_path):
-    """A half-finished sweep must warn rather than report an unpaired Δ."""
+def test_incomplete_coverage_is_rejected_not_analysed(tmp_path):
+    """A half-finished sweep must never produce an unpaired Δ."""
     variants = build_variants(tmp_path, groups=4)
     cache_path = tmp_path / "cache.jsonl"
     cache = PredictionCache(cache_path)
@@ -167,6 +180,9 @@ def test_incomplete_coverage_is_flagged_not_silently_analysed(tmp_path):
                     effective_configuration_signature=f"sig-{candidate}",
                     corruption_signature=variant.corruption.signature,
                     evaluation_signature=evaluation.signature,
+                    source_image_sha256=record.source_image_sha256,
+                    manifest_sha256="fixture-manifest",
+                    runtime_signature="fixture-runtime",
                     variant_id=variant.variant_id,
                 ),
                 {
@@ -185,9 +201,17 @@ def test_incomplete_coverage_is_flagged_not_silently_analysed(tmp_path):
     summary_path.write_text(
         json.dumps({"candidate_weight_bytes": {"backbone_safe": 1_000, "vision_safe": 2_000}})
     )
-    report = analyze(cache_path, summary_path, resamples=50, stability_resamples=20)
-    assert report["coverage"]["complete"] is False
-    assert "warning" in report
+    import pytest
+
+    with pytest.raises(ValueError, match="identical variant set"):
+        analyze(
+            cache_path,
+            summary_path,
+            resamples=50,
+            stability_resamples=20,
+            target_kind="darkness",
+            target_severity_id="d1",
+        )
 
 
 def test_analysis_reads_a_sharded_cache_directory(tmp_path):
@@ -209,6 +233,9 @@ def test_analysis_reads_a_sharded_cache_directory(tmp_path):
                     effective_configuration_signature=f"sig-{candidate}",
                     corruption_signature="corr",
                     evaluation_signature="eval",
+                    source_image_sha256="a" * 64,
+                    manifest_sha256="b" * 64,
+                    runtime_signature="runtime",
                     variant_id=f"q{index}::clean::s0",
                 ),
                 {"group_id": f"g{index}", "split": "test", "correct": True},
