@@ -1,6 +1,7 @@
 """Sweep logic tested without a GPU by injecting the generate callable."""
 
 from PIL import Image
+import hashlib
 
 from mpvs.cache import PredictionCache
 from mpvs.corruptions import CorruptionSpec, VariantRecord
@@ -24,6 +25,7 @@ def make_variants(image_root, count=3):
     for index in range(count):
         name = f"img{index}.png"
         Image.new("RGB", (16, 16), color=(10 * index, 40, 80)).save(image_root / name)
+        source_sha256 = hashlib.sha256((image_root / name).read_bytes()).hexdigest()
         record = NormalizedRecord(
             dataset="celeba",
             original_image_id=f"img{index}",
@@ -33,6 +35,7 @@ def make_variants(image_root, count=3):
             label="yes",
             identity_id=f"id{index}",
             attribute="Eyeglasses",
+            source_image_sha256=source_sha256,
         )
         assigned = AssignedRecord(record=record, split="development")
         variants.extend(VariantRecord(assigned=assigned, corruption=s) for s in specs)
@@ -87,6 +90,28 @@ def test_rerun_skips_cached_work(tmp_path):
     assert calls == []
     assert counters.cached == 4
     assert counters.generated == 0
+
+
+def test_limit_counts_new_answers_and_resume_advances(tmp_path):
+    """Chunk limits apply after cache skips, so every rerun advances."""
+    variants = make_variants(tmp_path, count=4)
+    path = tmp_path / "cache.jsonl"
+    common = dict(
+        variants=variants,
+        image_root=tmp_path,
+        candidate_id="c",
+        effective_signature="sig",
+        model_spec=MODEL_SPEC,
+        evaluation=EvaluationSpec(),
+        generate=lambda i, q: "yes",
+        log=lambda _msg: None,
+        max_generated=3,
+    )
+    first = run_candidate(cache=PredictionCache(path), **common)
+    second = run_candidate(cache=PredictionCache(path), **common)
+    third = run_candidate(cache=PredictionCache(path), **common)
+    assert (first.generated, second.generated, third.generated) == (3, 3, 2)
+    assert len(PredictionCache(path)) == 8
 
 
 def test_invalid_answer_is_cached_and_counted_incorrect(tmp_path):

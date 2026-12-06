@@ -16,13 +16,17 @@ Two rules from `AGENTS.md` shape the error handling here:
 from __future__ import annotations
 
 import time
+import hashlib
+import platform
 from dataclasses import dataclass
+from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 from typing import Any, Callable, Iterable
 
 from mpvs.cache import CacheKeyFields, PredictionCache
 from mpvs.corruptions import CorruptionSpec, VariantRecord, apply_corruption
 from mpvs.prompting import EvaluationSpec
+from mpvs.data.manifests import canonical_json
 
 
 @dataclass
@@ -45,6 +49,18 @@ class RunCounters:
             "correct_answers": self.correct,
             "infrastructure_failures": self.failed,
         }
+
+
+def preprocessing_runtime_signature() -> str:
+    """Hash versions that can change model input construction or generation."""
+    packages = {}
+    for name in ("torch", "transformers", "Pillow", "numpy", "bitsandbytes"):
+        try:
+            packages[name] = version(name)
+        except PackageNotFoundError:
+            packages[name] = None
+    payload = {"python": platform.python_version(), "packages": packages}
+    return hashlib.sha256(canonical_json(payload).encode("utf-8")).hexdigest()
 
 
 def variant_corruption_signature(variant: VariantRecord) -> str:
@@ -142,6 +158,9 @@ def run_candidate(
     model_spec: dict[str, str],
     evaluation: EvaluationSpec,
     generate: Callable[[Any, str], str],
+    manifest_sha256: str = "synthetic-test-manifest",
+    runtime_signature: str = "synthetic-test-runtime",
+    max_generated: int | None = None,
     progress_every: int = 100,
     log: Callable[[str], None] = print,
 ) -> RunCounters:
@@ -153,9 +172,19 @@ def run_candidate(
     counters = RunCounters()
     started = time.perf_counter()
 
+    if max_generated is not None and max_generated < 0:
+        max_generated = None
+
     for variant in variants:
+        if max_generated is not None and counters.generated >= max_generated:
+            break
         counters.attempted += 1
         record = variant.assigned.record
+        if not record.source_image_sha256:
+            raise ValueError(
+                f"variant {variant.variant_id} has no source image checksum; "
+                "final prediction caches require checksum-verified manifests"
+            )
         key = CacheKeyFields(
             model_id=model_spec["model_id"],
             model_revision=model_spec["model_revision"],
@@ -164,6 +193,9 @@ def run_candidate(
             effective_configuration_signature=effective_signature,
             corruption_signature=variant_corruption_signature(variant),
             evaluation_signature=evaluation.signature,
+            source_image_sha256=record.source_image_sha256,
+            manifest_sha256=manifest_sha256,
+            runtime_signature=runtime_signature,
             variant_id=variant.variant_id,
         )
         if cache.has(key):

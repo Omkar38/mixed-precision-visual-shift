@@ -51,10 +51,21 @@ def rows_by_candidate(rows: Sequence[dict[str, Any]]) -> dict[str, list[dict[str
 
 def candidates_from_summary(summary: dict[str, Any]) -> list[Candidate]:
     """Build the candidate list from an M1 audit summary's measured bytes."""
+    from mpvs.quantization import requested_candidates
+
     weights: dict[str, int] = summary["candidate_weight_bytes"]
-    ordered = sorted(weights.items(), key=lambda kv: (kv[1], kv[0]))
+    frozen_order = {candidate.id: index for index, candidate in enumerate(requested_candidates())}
+    unknown_start = len(frozen_order)
+    ordered = sorted(
+        weights.items(),
+        key=lambda kv: (frozen_order.get(kv[0], unknown_start), kv[0]),
+    )
     return [
-        Candidate(candidate_id=cid, weight_bytes=int(b), order_index=i)
+        Candidate(
+            candidate_id=cid,
+            weight_bytes=int(b),
+            order_index=frozen_order.get(cid, unknown_start + i),
+        )
         for i, (cid, b) in enumerate(ordered)
     ]
 
@@ -90,6 +101,8 @@ def analyze_cap(
     seed: int,
     resamples: int,
     stability_resamples: int,
+    target_kind: str,
+    target_severity_id: str,
 ) -> dict[str, Any] | None:
     """Full analysis at one cap: selections, Δ, intervals, stability."""
     eligible = eligible_candidates(candidates, cap_bytes)
@@ -101,7 +114,14 @@ def analyze_cap(
         ("mixed", f) for f in MIXTURE_FRACTIONS
     ]:
         selection = select_at_cap(
-            by_candidate, candidates, cap_bytes, strategy, seed=seed, target_fraction=fraction
+            by_candidate,
+            candidates,
+            cap_bytes,
+            strategy,
+            seed=seed,
+            target_fraction=fraction,
+            target_kind=target_kind,
+            target_severity_id=target_severity_id,
         )
         if selection is not None:
             selections[selection.strategy] = selection
@@ -114,9 +134,13 @@ def analyze_cap(
 
     result: dict[str, Any] = {
         "cap_bytes": cap_bytes,
+        "target_kind": target_kind,
+        "target_severity_id": target_severity_id,
         "eligible_candidates": [c.to_dict() for c in eligible],
         "selections": {k: v.to_dict() for k, v in selections.items()},
-        "primary": delta_percentage_points(by_candidate, target, source),
+        "primary": delta_percentage_points(
+            by_candidate, target, source, target_kind, target_severity_id
+        ),
     }
 
     # A degenerate Δ (both strategies chose the same configuration) is a real
@@ -135,7 +159,13 @@ def analyze_cap(
         }
     else:
         result["primary_interval"] = paired_delta_interval(
-            by_candidate, target, source, resamples=resamples, seed=seed
+            by_candidate,
+            target,
+            source,
+            resamples=resamples,
+            seed=seed,
+            target_kind=target_kind,
+            target_severity_id=target_severity_id,
         ).to_dict()
 
     # Mixtures against the same source baseline.
@@ -145,10 +175,18 @@ def analyze_cap(
         if name not in selections:
             continue
         mixed = selections[name].candidate_id
-        entry = delta_percentage_points(by_candidate, mixed, source)
+        entry = delta_percentage_points(
+            by_candidate, mixed, source, target_kind, target_severity_id
+        )
         if mixed != source:
             entry["interval"] = paired_delta_interval(
-                by_candidate, mixed, source, resamples=resamples, seed=seed
+                by_candidate,
+                mixed,
+                source,
+                resamples=resamples,
+                seed=seed,
+                target_kind=target_kind,
+                target_severity_id=target_severity_id,
             ).to_dict()
         result["mixtures"][name] = entry
 
@@ -161,6 +199,8 @@ def analyze_cap(
             target_fraction=(int(strategy.split("-")[1]) / 100.0) if "-" in strategy else None,
             resamples=stability_resamples,
             seed=seed,
+            target_kind=target_kind,
+            target_severity_id=target_severity_id,
         )
         for strategy in selections
     }
@@ -170,7 +210,9 @@ def analyze_cap(
             [
                 r
                 for r in by_candidate.get(c.candidate_id, [])
-                if r.get("split") == "test" and r.get("corruption_kind") != "clean"
+                if r.get("split") == "test"
+                and r.get("corruption_kind") == target_kind
+                and r.get("corruption_severity_id") == target_severity_id
             ]
         ).to_dict()
         for c in eligible
@@ -186,6 +228,8 @@ def analyze(
     seed: int = 590,
     resamples: int = 2000,
     stability_resamples: int = 500,
+    target_kind: str,
+    target_severity_id: str,
 ) -> dict[str, Any]:
     import json
 
@@ -206,6 +250,8 @@ def analyze(
         "seed": seed,
         "bootstrap_resamples": resamples,
         "stability_resamples": stability_resamples,
+        "target_kind": target_kind,
+        "target_severity_id": target_severity_id,
         "candidates": [c.to_dict() for c in candidates],
         "coverage": coverage_report(by_candidate, candidates),
         "overall_scores": {
@@ -215,10 +261,9 @@ def analyze(
     }
 
     if not report["coverage"]["complete"]:
-        report["warning"] = (
-            "Candidates do not cover an identical variant set. Paired comparison "
-            "requires the same items for every candidate; finish the sweep before "
-            "reporting Δ."
+        raise ValueError(
+            "candidates do not cover an identical variant set; finish the sweep "
+            "before running paired analysis"
         )
 
     for cap in caps:
@@ -229,6 +274,8 @@ def analyze(
             seed=seed,
             resamples=resamples,
             stability_resamples=stability_resamples,
+            target_kind=target_kind,
+            target_severity_id=target_severity_id,
         )
         if analysis is not None:
             report["caps"].append(analysis)

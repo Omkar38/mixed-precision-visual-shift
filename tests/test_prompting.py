@@ -18,7 +18,6 @@ def test_blank_question_is_rejected():
         ("Yes.", "yes"),
         ("no", "no"),
         ("  YES  ", "yes"),
-        ("No, there is not.", "no"),
         ("yes!", "yes"),
     ],
 )
@@ -28,10 +27,22 @@ def test_parser_accepts_a_leading_label(text, expected):
 
 @pytest.mark.parametrize(
     "text",
-    ["", "   ", "maybe", "I think yes", "1", "affirmative", None, "...", "y"],
+    [
+        "",
+        "   ",
+        "maybe",
+        "I think yes",
+        "yes because I can see it",
+        "No, there is not.",
+        "1",
+        "affirmative",
+        None,
+        "...",
+        "y",
+    ],
 )
 def test_parser_rejects_everything_else(text):
-    """Anything whose first word is not yes/no is invalid, not a guess."""
+    """Anything beyond one yes/no token is invalid, not a guess."""
     assert ParserSpec().parse(text) is None
 
 

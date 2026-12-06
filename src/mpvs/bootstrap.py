@@ -77,10 +77,20 @@ def paired_delta_interval(
     resamples: int = 2000,
     level: float = 0.95,
     seed: int = 590,
+    target_kind: str | None = None,
+    target_severity_id: str | None = None,
 ) -> Interval:
     """Percentile bootstrap on Δ, resampling whole groups, paired by group."""
-    target_groups = _rows_by_group(target_test_rows(rows_by_candidate.get(target_selected, [])))
-    source_groups = _rows_by_group(target_test_rows(rows_by_candidate.get(source_selected, [])))
+    target_groups = _rows_by_group(
+        target_test_rows(
+            rows_by_candidate.get(target_selected, []), target_kind, target_severity_id
+        )
+    )
+    source_groups = _rows_by_group(
+        target_test_rows(
+            rows_by_candidate.get(source_selected, []), target_kind, target_severity_id
+        )
+    )
 
     shared = sorted(set(target_groups) & set(source_groups))
     if not shared:
@@ -140,6 +150,8 @@ def selection_stability(
     target_fraction: float | None = None,
     resamples: int = 500,
     seed: int = 590,
+    target_kind: str | None = None,
+    target_severity_id: str | None = None,
 ) -> dict[str, Any]:
     """How often each candidate wins when the development set is resampled.
 
@@ -162,13 +174,19 @@ def selection_stability(
     wins: Counter[str] = Counter()
     undecided = 0
 
-    for index in range(resamples):
-        drawn = {development_groups[rng.randrange(len(development_groups))] for _ in development_groups}
+    for _ in range(resamples):
+        drawn = [
+            development_groups[rng.randrange(len(development_groups))]
+            for _ in development_groups
+        ]
+        multiplicity = Counter(drawn)
         resampled = {
-            candidate_id: [
+            candidate_id: [row for row in rows if row.get("split") != "development"]
+            + [
                 row
                 for row in rows
-                if row.get("split") != "development" or row["group_id"] in drawn
+                if row.get("split") == "development"
+                for _ in range(multiplicity.get(row["group_id"], 0))
             ]
             for candidate_id, rows in rows_by_candidate.items()
         }
@@ -177,8 +195,10 @@ def selection_stability(
             candidates,
             cap_bytes,
             strategy,
-            seed=seed + index,
+            seed=seed,
             target_fraction=target_fraction,
+            target_kind=target_kind,
+            target_severity_id=target_severity_id,
         )
         if selection is None:
             undecided += 1

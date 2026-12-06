@@ -5,9 +5,9 @@ field changes the cache signature, which invalidates every cached prediction
 made under the previous settings. That is deliberate: a silent prompt or
 decoding change would otherwise mix incomparable answers in one analysis.
 
-Parsing is strict. The model must emit `yes` or `no` as its first word.
-Anything else is an invalid answer, and the protocol counts invalid answers as
-incorrect rather than discarding them.
+Parsing is strict. The complete normalized response must be `yes` or `no`,
+optionally followed by one terminal punctuation mark. Anything else is an
+invalid answer, counted as incorrect rather than discarded.
 """
 
 from __future__ import annotations
@@ -21,8 +21,7 @@ from mpvs.data.manifests import canonical_json
 
 LABELS = ("yes", "no")
 
-# First alphabetic word of the generated text, lowercased.
-_FIRST_WORD = re.compile(r"[a-zA-Z]+")
+_COMPLETE_ANSWER = re.compile(r"^\s*(yes|no)[.!?]?\s*$", re.IGNORECASE)
 
 
 @dataclass(frozen=True)
@@ -72,19 +71,18 @@ class DecodingSpec:
 
 @dataclass(frozen=True)
 class ParserSpec:
-    """Strict first-word parser. Kept explicit so its version is cacheable."""
+    """Strict complete-answer parser. Its version is part of the cache key."""
 
-    parser_id: str = "strict-first-word-v1"
+    parser_id: str = "strict-single-token-v2"
 
     def parse(self, generated_text: str) -> str | None:
         """Return 'yes', 'no', or None when the answer is unparseable."""
         if generated_text is None:
             return None
-        match = _FIRST_WORD.search(generated_text)
+        match = _COMPLETE_ANSWER.fullmatch(generated_text)
         if match is None:
             return None
-        word = match.group(0).lower()
-        return word if word in LABELS else None
+        return match.group(1).lower()
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)

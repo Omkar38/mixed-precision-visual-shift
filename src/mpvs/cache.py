@@ -37,6 +37,9 @@ class CacheKeyFields:
     effective_configuration_signature: str
     corruption_signature: str
     evaluation_signature: str
+    source_image_sha256: str
+    manifest_sha256: str
+    runtime_signature: str
     variant_id: str
 
     def __post_init__(self) -> None:
