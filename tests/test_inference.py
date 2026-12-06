@@ -219,3 +219,31 @@ def test_variants_load_question_major_so_partial_runs_stay_paired(tmp_path):
         )
     assert all(kinds == {"clean", "darkness"} for kinds in by_question.values())
     assert len(by_question) == 2
+
+
+def test_limit_caps_new_generations_not_variants_examined(tmp_path):
+    """Chunked resumption depends on this: the cap must count new work only."""
+    variants = make_variants(tmp_path, count=5)   # 10 variants
+    path = tmp_path / "cache.jsonl"
+    common = dict(
+        variants=variants,
+        image_root=tmp_path,
+        candidate_id="c",
+        effective_signature="sig",
+        model_spec=MODEL_SPEC,
+        evaluation=EvaluationSpec(),
+        generate=lambda i, q: "yes",
+        log=lambda _m: None,
+    )
+    first = run_candidate(cache=PredictionCache(path), max_new=4, **common)
+    assert first.generated == 4
+
+    # A second identical call must advance rather than re-examine the prefix
+    # and generate nothing.
+    second = run_candidate(cache=PredictionCache(path), max_new=4, **common)
+    assert second.generated == 4
+    assert second.cached == 4
+
+    third = run_candidate(cache=PredictionCache(path), max_new=4, **common)
+    assert third.generated == 2          # only 2 remain
+    assert len(PredictionCache(path)) == 10

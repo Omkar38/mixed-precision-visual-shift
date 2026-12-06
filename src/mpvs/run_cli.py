@@ -21,7 +21,8 @@ def add_run_parsers(subparsers: argparse._SubParsersAction) -> None:
     run.add_argument("--cache", type=Path, required=True)
     run.add_argument("--model-id", default=None, help="local staged path or hub id")
     run.add_argument("--device", choices=("auto", "cpu", "cuda"), default="auto")
-    run.add_argument("--limit", type=int, default=None, help="stop after N uncached variants")
+    run.add_argument("--limit", type=int, default=None,
+                 help="stop after N newly generated answers (cached ones do not count)")
     run.add_argument("--splits", default=None, help="comma-separated split filter")
     run.add_argument("--summary", type=Path, default=None)
     run.set_defaults(func=run_predictions)
@@ -91,13 +92,10 @@ def run_predictions(args: argparse.Namespace) -> int:
         )
     print(f"Cache holds {len(cache)} answers before this run", flush=True)
 
-    pending = variants
-    if args.limit is not None:
-        pending = variants[: args.limit] if args.limit >= 0 else variants
-
     started = time.perf_counter()
     counters = run_candidate(
-        variants=pending,
+        variants=variants,
+        max_new=args.limit,
         image_root=args.image_root,
         cache=cache,
         candidate_id=candidate.id,

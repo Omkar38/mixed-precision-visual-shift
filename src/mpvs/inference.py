@@ -142,6 +142,7 @@ def run_candidate(
     model_spec: dict[str, str],
     evaluation: EvaluationSpec,
     generate: Callable[[Any, str], str],
+    max_new: int | None = None,
     progress_every: int = 100,
     log: Callable[[str], None] = print,
 ) -> RunCounters:
@@ -149,11 +150,19 @@ def run_candidate(
 
     `generate` takes (image, question) and returns raw generated text. It is
     injected so the sweep logic can be tested without a GPU.
+
+    `max_new` caps *newly generated* answers, not variants examined. That is
+    what makes chunked resumption work: calling repeatedly with the same cap
+    advances through the manifest instead of re-examining the same prefix and
+    generating nothing. It also makes a throughput pilot honest, since a cap
+    on variants would quietly shrink once part of the prefix is cached.
     """
     counters = RunCounters()
     started = time.perf_counter()
 
     for variant in variants:
+        if max_new is not None and counters.generated >= max_new:
+            break
         counters.attempted += 1
         record = variant.assigned.record
         key = CacheKeyFields(
