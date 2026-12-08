@@ -1,5 +1,7 @@
 # MPVS implementation
 
+**Omkar Lashkare, Kaushal Satish Shelke, Gauri Chabukswar** — CSE590-01, Fall 2026.
+
 M1 inventories the immutable SmolVLM2 checkpoint, independently controls the
 vision/connector/language precision allocation, audits realized NF4 state, and
 measures unique weight storage. The complete eight-candidate grid was validated

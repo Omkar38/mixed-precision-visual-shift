@@ -1,5 +1,7 @@
 # SeaWulf execution — M1 verification, M3 sweep, M4 analysis
 
+**Omkar Lashkare, Kaushal Satish Shelke, Gauri Chabukswar** — CSE590-01, Fall 2026.
+
 Everything needed to run the mixed-precision experiment on Stony Brook's
 SeaWulf A100 partitions.
 
