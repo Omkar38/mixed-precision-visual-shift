@@ -1,6 +1,6 @@
 # Current status
 
-Updated: 2026-10-28.
+Updated: 2026-12-07.
 
 ## Completed
 
@@ -345,3 +345,44 @@ Every coding session should append what changed, exact validation commands and o
   The verifier now reads nested coverage correctly; two regression tests were
   added. Validation now passes **120 tests** plus `git diff --check`. Existing
   candidate audit JSON remains valid and does not need to be regenerated.
+
+## M4 complete (2026-12-07)
+
+The CelebA core sweep finished. All **44,080** answers exist (1,102 questions x
+5 conditions x 8 candidates), identical variant sets across candidates, one
+runtime signature, one manifest checksum, **zero invalid answers**, zero
+missing cells. Full numbers and caveats: `docs/M4_RESULTS.md`; machine-readable
+reports: `results/analysis-{dark-1,dark-2,blur-1,blur-2}.json`.
+
+Headline: only the language backbone's precision matters (+1.96 pp FP16 over
+NF4); vision and connector are free (-0.09 pp each). Delta never exceeds 0.40
+pp across 28 selection contrasts and no interval excludes zero. The result is
+strong only in the 3.87-3.90 GB band, where selection is 98.6-100% stable; at
+the other five caps the candidates are statistically tied, so a null there
+means the choice is inconsequential rather than transferable.
+
+Commands run:
+
+```
+python -m mpvs.cli m4-analyze \
+  --cache runs/prediction-cache/celeba-core-v1/full-v2 \
+  --audit-summary runs/audit-summary.json \
+  --target-kind {darkness,gaussian_blur} \
+  --target-severity-id {dark-1,dark-2,blur-1,blur-2} \
+  --output results/analysis-<severity>.json
+```
+
+Note that `--target-kind` is the corruption kind recorded in the cache
+(`darkness`, `gaussian_blur`), not the severity prefix; passing `dark`/`blur`
+yields an empty development budget and an immediate error.
+
+Limitations, stated plainly: the chosen severities move accuracy only 0.68 pp
+and both darkness levels score *above* clean, so the shift is too mild to
+stress the selection. The deferred third severities
+(`configs/m2/celeba-corruptions-v2.json`) still require a model-blind
+answerability review before they can be scored. POPE-COCO remains prepared and
+validated but not evaluated.
+
+Next actionable task: run the model-blind answerability review for the deferred
+severities, then rerun M3 for those conditions and re-analyse. That is the one
+change that would make the null informative rather than merely true.
